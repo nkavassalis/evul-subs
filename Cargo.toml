@@ -1,0 +1,37 @@
+[package]
+name = "kotoba-subs"
+version = "0.1.0"
+edition = "2024"
+description = "Drag in a Japanese video, get English .srt subtitles: Kotoba-Whisper on CUDA + any OpenAI-compatible LLM"
+license = "MIT"
+repository = "https://github.com/nkavassalis/kotoba-subs"
+
+[dependencies]
+anyhow = "1.0.105"
+candle-core = { version = "0.11", default-features = false }
+candle-nn = { version = "0.11", default-features = false }
+candle-transformers = { version = "0.11", default-features = false }
+directories = "6.0.0"
+eframe = "0.38.0"
+flate2 = "1.1.11"
+rfd = "0.18.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+tokenizers = { version = "0.23.2", default-features = false, features = ["onig"] }
+ureq = { version = "3.6.0", features = ["json"] }
+
+[features]
+# CUDA is on by default: this app is built for Windows + NVIDIA.
+# Build without it (CPU only) with `cargo build --release --no-default-features`.
+default = ["cuda"]
+cuda = ["candle-core/cuda", "candle-nn/cuda", "candle-transformers/cuda"]
+# cuDNN speeds up the Whisper encoder's convolutions. It needs cuDNN installed.
+cudnn = ["cuda", "candle-core/cudnn"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# Even debug builds need fast math, or Whisper on CPU is unusably slow.
+[profile.dev.package."*"]
+opt-level = 3
