@@ -19,15 +19,25 @@ pub fn data_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Ensures every model file exists locally and returns the directory that holds them.
-/// `progress` receives (file name, bytes done, total bytes if known).
 pub fn ensure_whisper(progress: &mut dyn FnMut(&str, u64, Option<u64>)) -> Result<PathBuf> {
-    let dir = data_dir().join("models").join(WHISPER_REPO.replace('/', "--"));
-    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-    for file in WHISPER_FILES {
+    ensure_repo(WHISPER_REPO, WHISPER_FILES, progress)
+}
+
+/// Ensures every listed file of a Hugging Face repo exists locally and returns the directory
+/// that holds them. `progress` receives (file name, bytes done, total bytes if known).
+pub fn ensure_repo(
+    repo: &str,
+    files: &[&str],
+    progress: &mut dyn FnMut(&str, u64, Option<u64>),
+) -> Result<PathBuf> {
+    let dir = data_dir().join("models").join(repo.replace('/', "--"));
+    for file in files {
         let dest = dir.join(file);
         if !dest.is_file() {
-            let url = format!("https://huggingface.co/{WHISPER_REPO}/resolve/main/{file}");
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+            }
+            let url = format!("https://huggingface.co/{repo}/resolve/main/{file}");
             download(&url, &dest, &mut |done, total| progress(file, done, total))
                 .with_context(|| format!("downloading {url}"))?;
         }

@@ -210,7 +210,7 @@ impl App {
         while let Ok(msg) = self.msgs_rx.try_recv() {
             match msg {
                 Msg::Device(d) => {
-                    self.log.push(format!("Whisper will run on: {d}"));
+                    self.log.push(format!("Speech recognition will run on: {d}"));
                     self.device = d;
                 }
                 Msg::Skipped(i) => self.items[i].status = Status::Cancelled,
@@ -280,6 +280,14 @@ impl App {
 
     fn output_ui(&mut self, ui: &mut egui::Ui) {
         let mut s = self.settings.lock().unwrap();
+        ui.horizontal(|ui| {
+            ui.label("Speech recognition:");
+            for m in crate::pipeline::AsrModel::ALL {
+                ui.radio_value(&mut s.asr, m, m.label());
+            }
+        })
+        .response
+        .on_hover_text("Cohere Transcribe makes far fewer mistakes on Japanese (see bench/RESULTS.md). Each model downloads once, about 4 GB for Cohere and 3 GB for Kotoba.");
         ui.horizontal(|ui| {
             ui.label("Save to:");
             if s.output_dir.trim().is_empty() {
@@ -429,7 +437,7 @@ impl eframe::App for App {
             ui.horizontal(|ui| {
                 ui.heading("Japanese video → English subtitles");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(format!("Whisper: {}", self.device));
+                    ui.weak(format!("ASR: {}", self.device));
                 });
             });
             ui.add_space(6.0);

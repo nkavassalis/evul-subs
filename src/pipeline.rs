@@ -1,7 +1,8 @@
 //! One job = one video: extract audio → transcribe → translate → write .srt files.
 //! Runs on a worker thread; reports back through `Event`s.
 
-use crate::asr::{Segment, Transcriber};
+use crate::asr::{self, Segment};
+use crate::cohere;
 use crate::srt::{Cue, to_srt};
 use crate::translate::{LlmSettings, Translator};
 use crate::{audio, models};
@@ -14,6 +15,8 @@ use std::sync::atomic::AtomicBool;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Speech recognition model.
+    pub asr: AsrModel,
     pub llm: LlmSettings,
     /// Also write the Japanese transcript as `<name>.ja.srt`.
     pub save_japanese: bool,
@@ -27,12 +30,47 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            asr: AsrModel::default(),
             llm: LlmSettings::default(),
             save_japanese: true,
             plain_english_name: false,
             output_dir: String::new(),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AsrModel {
+    /// CohereLabs/cohere-transcribe-2.0: clearly more accurate on Japanese (see bench/).
+    #[default]
+    Cohere,
+    /// kotoba-tech/kotoba-whisper-v2.2.
+    Kotoba,
+}
+
+impl AsrModel {
+    pub const ALL: [AsrModel; 2] = [AsrModel::Cohere, AsrModel::Kotoba];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AsrModel::Cohere => "Cohere Transcribe 2.0",
+            AsrModel::Kotoba => "Kotoba-Whisper v2.2",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "cohere" => Some(AsrModel::Cohere),
+            "kotoba" => Some(AsrModel::Kotoba),
+            _ => None,
+        }
+    }
+}
+
+enum Engine {
+    Cohere(cohere::Transcriber),
+    Kotoba(asr::Transcriber),
 }
 
 pub enum Event {
@@ -45,7 +83,7 @@ pub enum Event {
 
 pub struct Worker {
     device: Device,
-    transcriber: Option<Transcriber>,
+    engine: Option<(AsrModel, Engine)>,
 }
 
 pub fn pick_device() -> (Device, String) {
@@ -58,26 +96,42 @@ pub fn pick_device() -> (Device, String) {
 
 impl Worker {
     pub fn new(device: Device) -> Self {
-        Self { device, transcriber: None }
+        Self { device, engine: None }
     }
 
-    fn transcribe(
+    /// Transcribe a media file into timed Japanese cues.
+    pub fn transcribe(
         &mut self,
         video: &Path,
+        model: AsrModel,
         cancel: &AtomicBool,
         emit: &mut dyn FnMut(Event),
     ) -> Result<Vec<Cue>> {
-        if self.transcriber.is_none() {
-            emit(Event::Log(format!("Loading {}...", models::WHISPER_REPO)));
-            let dir = models::ensure_whisper(&mut |file, done, total| {
+        if self.engine.as_ref().is_none_or(|(m, _)| *m != model) {
+            // Free the old model's memory before loading the new one.
+            self.engine = None;
+            let repo = match model {
+                AsrModel::Cohere => cohere::REPO,
+                AsrModel::Kotoba => models::WHISPER_REPO,
+            };
+            emit(Event::Log(format!("Loading {repo}...")));
+            let mut progress = |file: &str, done: u64, total: Option<u64>| {
                 let frac = total.map_or(0.0, |t| done as f32 / t.max(1) as f32);
-                emit(Event::Progress(
-                    format!("Downloading {file} ({} MB)", done >> 20),
-                    frac,
-                ));
-            })?;
-            emit(Event::Progress("Loading Whisper".into(), 0.0));
-            self.transcriber = Some(Transcriber::load(&dir, &self.device)?);
+                emit(Event::Progress(format!("Downloading {file} ({} MB)", done >> 20), frac));
+            };
+            let engine = match model {
+                AsrModel::Cohere => {
+                    let dir = models::ensure_repo(cohere::REPO, cohere::FILES, &mut progress)?;
+                    emit(Event::Progress(format!("Loading {}", model.label()), 0.0));
+                    Engine::Cohere(cohere::Transcriber::load(&dir, &self.device)?)
+                }
+                AsrModel::Kotoba => {
+                    let dir = models::ensure_whisper(&mut progress)?;
+                    emit(Event::Progress(format!("Loading {}", model.label()), 0.0));
+                    Engine::Kotoba(asr::Transcriber::load(&dir, &self.device)?)
+                }
+            };
+            self.engine = Some((model, engine));
         }
 
         emit(Event::Progress("Extracting audio".into(), 0.0));
@@ -86,12 +140,11 @@ impl Worker {
         emit(Event::Log(format!("Audio: {minutes:.1} min")));
 
         let t0 = std::time::Instant::now();
-        let transcriber = self.transcriber.as_mut().unwrap();
-        let segments = transcriber.transcribe(
-            &pcm,
-            &mut |f| emit(Event::Progress("Transcribing".into(), f as f32)),
-            cancel,
-        )?;
+        let mut progress = |f: f64| emit(Event::Progress("Transcribing".into(), f as f32));
+        let segments = match &mut self.engine.as_mut().unwrap().1 {
+            Engine::Cohere(t) => t.transcribe(&pcm, &mut progress, cancel)?,
+            Engine::Kotoba(t) => t.transcribe(&pcm, &mut progress, cancel)?,
+        };
         drop(pcm);
         let segments = tidy(segments);
         emit(Event::Log(format!(
@@ -130,7 +183,7 @@ impl Worker {
             let stem = stem.strip_suffix(".ja").unwrap_or(&stem).to_string();
             (cues, video.with_file_name(format!("{stem}.srt")))
         } else {
-            let cues = self.transcribe(video, cancel, emit)?;
+            let cues = self.transcribe(video, settings.asr, cancel, emit)?;
             if settings.save_japanese {
                 let p = output_path(video, settings, Some("ja"));
                 write(&p, &to_srt(&cues))?;

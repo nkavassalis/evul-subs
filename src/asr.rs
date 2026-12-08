@@ -170,7 +170,8 @@ impl Transcriber {
             let advance = if skip {
                 chunk.len()
             } else {
-                let (segs, consumed) = self.split_segments(&decoded.tokens, window_secs);
+                let more_follows = end < pcm.len();
+                let (segs, consumed) = self.split_segments(&decoded.tokens, window_secs, more_follows);
                 for s in segs {
                     segments.push(Segment {
                         start: offset + s.start,
@@ -320,7 +321,12 @@ impl Transcriber {
 
     /// Turn `<|t0|> text <|t1|><|t1|> text <|t2|>` into segments. Also returns how many
     /// seconds of the window were fully transcribed, i.e. where the next window should start.
-    fn split_segments(&self, tokens: &[u32], window_secs: f64) -> (Vec<Segment>, f64) {
+    fn split_segments(
+        &self,
+        tokens: &[u32],
+        window_secs: f64,
+        more_follows: bool,
+    ) -> (Vec<Segment>, f64) {
         let to_secs = |t: u32| (t - self.ts_begin) as f64 * SECS_PER_TIMESTAMP;
         let mut out = Vec::new();
         let mut start: Option<f64> = None;
@@ -368,7 +374,13 @@ impl Transcriber {
             }
             // A new segment started but no text came: resume from its start.
             Some(s) if !out.is_empty() && s < window_secs - 1.0 => s,
-            // Ended cleanly on a closing timestamp: the whole window is done.
+            // Ended on a closing timestamp. OpenAI's reference treats the whole window as done
+            // here, but the model often stops before the window does, and anything said after
+            // its last timestamp is then lost (whole sentences, in our long-form benchmark).
+            // Resume from the last timestamp instead, but only when more audio follows: at the
+            // very end, the rest is trailing silence, and Whisper hallucinates on silence
+            // (that doubled the error rate on short clips when tried).
+            _ if more_follows && last_end > 0.0 && last_end < window_secs - 1.0 => last_end,
             _ => window_secs,
         };
         (out, consumed)

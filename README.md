@@ -2,16 +2,17 @@
 
 **Drag a Japanese video in, get English subtitles out.**
 
-Kotoba Subs is a small Windows app (Rust, CUDA) that transcribes Japanese speech with
-[Kotoba-Whisper v2.2](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.2) on your GPU
-and translates it with a local LLM of your choice. It writes `movie.en.srt`, plus the
+Kotoba Subs is a small Windows app (Rust, CUDA) that transcribes Japanese speech on your GPU
+with [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (or
+[Kotoba-Whisper v2.2](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.2)) and
+translates it with a local LLM of your choice. It writes `movie.en.srt`, plus the
 Japanese transcript as `movie.ja.srt`, next to the video. Everything runs on your own
 hardware.
 
 ```
-movie.mkv ─ffmpeg─▶ 16 kHz audio ─Kotoba-Whisper (CUDA)─▶ timed Japanese lines
-                                                                   │
-            ┌──────────── LLM (any OpenAI-compatible server) ──────┘
+movie.mkv ─ffmpeg─▶ 16 kHz audio ─Cohere Transcribe (CUDA)─▶ timed Japanese lines
+                                                                      │
+            ┌──────────── LLM (any OpenAI-compatible server) ─────────┘
             ▼
     translator's notes ─▶ proofread ─▶ parallel batches ─▶ movie.en.srt
 ```
@@ -20,9 +21,17 @@ movie.mkv ─ffmpeg─▶ 16 kHz audio ─Kotoba-Whisper (CUDA)─▶ timed Japa
 
 - **Drag and drop** videos, audio files or whole folders onto the window, or onto the exe.
   Files are processed in a queue.
-- **Fast, accurate Japanese ASR.** Kotoba-Whisper is a Japanese-specialised distillation of
-  Whisper large-v3, run natively in Rust through [candle](https://github.com/huggingface/candle)
-  with no Python. On an RTX 5070 Ti, 24 s of audio transcribes in about a second.
+- **Accurate Japanese ASR, natively in Rust.** Both models run through
+  [candle](https://github.com/huggingface/candle), with no Python.
+  - **Cohere Transcribe 2.0** is the default. In [our benchmark](bench/RESULTS.md) it makes
+    24–66% fewer errors than Kotoba-Whisper on short clips, and 2–7× fewer on long-form
+    audio. The app uses its own Rust port of the model, which scores the same as the
+    official Python implementation.
+  - Each line is timed by forced alignment on the model's CTC timestamp head, then split
+    into subtitle-sized cues at sentence ends and pauses.
+  - **Kotoba-Whisper v2.2**, a Japanese distillation of Whisper large-v3, is available as
+    an alternative.
+  - On an RTX 5070 Ti, both models transcribe a long video 18–30× faster than real time.
 - **Translation that sees the whole video**:
   - The model first reads the entire transcript and writes *translator's notes*: setting,
     who's who (gender, relationships, how they talk), and a glossary.
@@ -45,14 +54,15 @@ movie.mkv ─ffmpeg─▶ 16 kHz audio ─Kotoba-Whisper (CUDA)─▶ timed Japa
 
 ## Requirements
 
-- Windows 10/11 with an NVIDIA GPU. The Whisper model's weights take 3 GB of VRAM (f32).
-  CPU-only builds also work, on any OS, just slower.
+- Windows 10/11 with an NVIDIA GPU with at least 8 GB of VRAM. Cohere Transcribe's weights
+  take about 4 GB (bf16), and Kotoba-Whisper's take 3 GB (f32). CPU-only builds also work,
+  on any OS, but they're much slower.
 - [ffmpeg](https://ffmpeg.org) on PATH (`winget install Gyan.FFmpeg`), or `ffmpeg.exe`
   next to `kotoba-subs.exe`.
 - An OpenAI-compatible LLM server. A large instruction model with good Japanese gives the
   best results (Qwen3-class or similar).
-- About 3 GB of disk for the Whisper model. It downloads from Hugging Face on first run to
-  `%LOCALAPPDATA%\kotoba-subs`.
+- Disk space for the model you use: 4 GB for Cohere Transcribe, 3 GB for Kotoba-Whisper.
+  It downloads from Hugging Face on first use to `%LOCALAPPDATA%\kotoba-subs`.
 
 ## Usage
 
@@ -65,6 +75,7 @@ Options:
 
 | Setting | What it does |
 | --- | --- |
+| Speech recognition | Cohere Transcribe 2.0 (default, more accurate) or Kotoba-Whisper v2.2. |
 | Save to | Output folder. Defaults to the video's folder. |
 | English file name | `movie.en.srt` (default; VLC, mpv, MPC-HC, Plex and Jellyfin pick it up and label it English) or `movie.srt` for players that need an exact name match. |
 | Also save the Japanese transcript | Writes `movie.ja.srt`. Drop it back in later to re-translate. |
@@ -103,23 +114,24 @@ natively: `-ComputeCap 120`. Note that compute_90 PTX does *not* JIT on Blackwel
 | Stage | Code | Notes |
 | --- | --- | --- |
 | Audio | `src/audio.rs` | ffmpeg → 16 kHz mono f32 |
-| Features | `src/mel.rs` | 128-bin Slaney mel filterbank (matches Whisper's) |
-| ASR | `src/asr.rs` | 30 s windows with timestamp tokens and OpenAI's timestamp rules; seeks to the last complete segment; temperature fallback on repetitive or low-confidence output; silent windows skipped |
+| ASR (Cohere) | `src/cohere/` | Rust port of Cohere Transcribe 2.0. Long audio is split at the quietest point near each 35 s mark. Each chunk is decoded greedily, then timed by CTC forced alignment on the timestamp head (80 ms frames). Cues are cut at sentence ends, pauses and length limits |
+| ASR (Kotoba) | `src/asr.rs`, `src/mel.rs` | 30 s windows with timestamp tokens and OpenAI's timestamp rules; seeks to the last complete segment; temperature fallback on repetitive or low-confidence output; silent windows skipped |
 | Translation | `src/translate.rs` | Notes pass, then batched JSON translation with an alignment check, retries and batch splitting |
 | Output | `src/srt.rs`, `src/pipeline.rs` | Cue tidy-up (merge repeats, fix overlaps), UTF-8 with BOM |
 | GUI | `src/gui.rs` | egui/eframe, with a worker thread so the window stays responsive |
 
 ## Limitations
 
-- Kotoba-Whisper v2.2's Python pipeline also does speaker diarization (pyannote) and
-  punctuation restoration. Neither is ported. The LLM copes without punctuation, but it
-  has to infer who is speaking.
+- There is no speaker diarization, so the LLM has to infer who is speaking from context.
+- Kotoba-Whisper v2.2's Python pipeline adds punctuation restoration, which isn't ported.
+  Cohere Transcribe punctuates on its own.
 - Translation quality depends on the LLM. The pipeline gives it every advantage it can
   (full context, notes, alignment checks), but puns and wordplay will still get lost.
-- Only Japanese → English for now. The language is a single token in `src/asr.rs` and a
-  few words in the prompts, if you want to adapt it.
+- Only Japanese → English for now. The source language is a single prompt token for each
+  model (`src/cohere/mod.rs`, `src/asr.rs`), and the target language is a few words in the
+  translation prompts, if you want to adapt it.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Kotoba-Whisper is Apache-2.0 and is downloaded at run time,
-not redistributed.
+MIT. See [LICENSE](LICENSE). Cohere Transcribe 2.0 and Kotoba-Whisper v2.2 are both
+Apache-2.0. They download at run time and aren't redistributed.
