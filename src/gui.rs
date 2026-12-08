@@ -53,9 +53,9 @@ pub struct App {
 }
 
 fn settings_path() -> PathBuf {
-    directories::ProjectDirs::from("", "", "kotoba-subs")
-        .map(|d| d.config_dir().join("settings.json"))
-        .unwrap_or_else(|| PathBuf::from("kotoba-subs-settings.json"))
+    crate::models::app_dir(|d| d.config_dir())
+        .map(|d| d.join("settings.json"))
+        .unwrap_or_else(|| PathBuf::from("evul-subs-settings.json"))
 }
 
 pub fn load_settings() -> Settings {

@@ -1,10 +1,10 @@
 [package]
-name = "kotoba-subs"
+name = "evul-subs"
 version = "0.1.0"
 edition = "2024"
 description = "Drag in a Japanese video, get English .srt subtitles: Kotoba-Whisper on CUDA + any OpenAI-compatible LLM"
 license = "MIT"
-repository = "https://github.com/nkavassalis/kotoba-subs"
+repository = "https://github.com/nkavassalis/evul-subs"
 
 [dependencies]
 anyhow = "1.0.105"

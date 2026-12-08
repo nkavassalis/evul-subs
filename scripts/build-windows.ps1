@@ -1,5 +1,5 @@
 # Release build with CUDA. Run from the repo root:
-#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 [-ComputeCap 80] [-TargetDir D:\cargo-target\kotoba-subs]
+#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 [-ComputeCap 80] [-TargetDir D:\cargo-target\evul-subs]
 #
 # nvcc needs cl.exe, so the build runs inside a vcvars64 shell (Visual Studio Build Tools).
 #

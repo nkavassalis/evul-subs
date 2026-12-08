@@ -3,7 +3,7 @@
     python run_hf.py --system cohere --manifest <set>/manifest.jsonl --out hyp.jsonl
     python run_hf.py --system kotoba-hf --manifest ... --out ...
 
-Writes {"id", "text", "secs"} per line, the same format as `kotoba-subs --asr-bench`.
+Writes {"id", "text", "secs"} per line, the same format as `evul-subs --asr-bench`.
 `secs` is wall time for that file (feature extraction + inference), on the GPU,
 batch size 1, which is how the app runs.
 """

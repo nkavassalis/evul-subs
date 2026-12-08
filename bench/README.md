@@ -56,12 +56,12 @@ D:\kotoba-bench\venv\Scripts\python.exe bench\prepare.py --out D:\kotoba-bench\d
 
 # Build the app (scripts\build-windows.ps1), then run all systems and score:
 powershell -ExecutionPolicy Bypass -File bench\run_all.ps1 `
-    -Root D:\kotoba-bench -Exe <path to kotoba-subs.exe>
+    -Root D:\kotoba-bench -Exe <path to evul-subs.exe>
 ```
 
 Results that already exist in `results\<system>\<set>.jsonl` are skipped. Delete a file to
 re-run it. The app's own benchmark mode is
-`kotoba-subs --asr-bench manifest.jsonl out.jsonl [cohere|kotoba]`.
+`evul-subs --asr-bench manifest.jsonl out.jsonl [cohere|kotoba]`.
 
 The versions used were torch 2.11 (cu128), transformers 5.28.0.dev0 and Python 3.11. The
 hardware was an RTX 5070 Ti. Hub kernels are turned off (`USE_HUB_KERNELS=0`) because they
@@ -75,7 +75,7 @@ output, the generated token ids and the word timestamps:
 
 ```powershell
 python bench\cohere\dump_reference.py --audio clip.wav --out clip.safetensors
-kotoba-subs --cohere-check clip.safetensors clip.wav
+evul-subs --cohere-check clip.safetensors clip.wav
 ```
 
 `--cohere-check` compares each stage chunk by chunk. Each encoder stage gets the reference's

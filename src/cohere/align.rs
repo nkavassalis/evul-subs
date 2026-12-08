@@ -12,7 +12,7 @@ pub fn align(log_probs: &[f32], classes: usize, labels: &[u32], blank: u32) -> O
     }
     // Extended sequence: blank, l0, blank, l1, ..., blank.
     let s_len = 2 * n + 1;
-    let ext = |s: usize| if s % 2 == 0 { blank } else { labels[s / 2] };
+    let ext = |s: usize| if s.is_multiple_of(2) { blank } else { labels[s / 2] };
     let repeats = labels.windows(2).filter(|w| w[0] == w[1]).count();
     if frames < n + repeats {
         return None;

@@ -18,7 +18,7 @@ use std::sync::atomic::AtomicBool;
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
-    // `kotoba-subs --asr-bench manifest.jsonl out.jsonl [cohere|kotoba]`: transcription
+    // `evul-subs --asr-bench manifest.jsonl out.jsonl [cohere|kotoba]`: transcription
     // only, for bench/.
     if args.first().map(String::as_str) == Some("--asr-bench") && (3..=4).contains(&args.len()) {
         let model = match args.get(3) {
@@ -28,13 +28,13 @@ fn main() -> anyhow::Result<()> {
         return run_asr_bench(Path::new(&args[1]), Path::new(&args[2]), model);
     }
 
-    // `kotoba-subs --cohere-check ref.safetensors clip.wav`: compare the Cohere port with a
+    // `evul-subs --cohere-check ref.safetensors clip.wav`: compare the Cohere port with a
     // transformers dump (bench/cohere/dump_reference.py).
     if args.first().map(String::as_str) == Some("--cohere-check") && args.len() == 3 {
         return cohere_check(Path::new(&args[1]), Path::new(&args[2]));
     }
 
-    // `kotoba-subs --cli video.mkv ...` runs without a window, printing progress.
+    // `evul-subs --cli video.mkv ...` runs without a window, printing progress.
     if args.first().map(String::as_str) == Some("--cli") {
         return run_cli(args[1..].iter().map(PathBuf::from).collect());
     }
@@ -43,14 +43,14 @@ fn main() -> anyhow::Result<()> {
     let initial: Vec<PathBuf> = args.into_iter().map(PathBuf::from).collect();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Kotoba Subs")
+            .with_title("Evul Subs")
             .with_inner_size([760.0, 620.0])
             .with_min_inner_size([520.0, 420.0])
             .with_drag_and_drop(true),
         ..Default::default()
     };
     eframe::run_native(
-        "Kotoba Subs",
+        "Evul Subs",
         options,
         Box::new(move |cc| Ok(Box::new(gui::App::new(cc, initial)))),
     )

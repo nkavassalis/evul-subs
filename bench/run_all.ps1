@@ -1,5 +1,5 @@
 # Runs every system over every prepared set, then scores. Windows + CUDA.
-#   powershell -ExecutionPolicy Bypass -File bench\run_all.ps1 -Root D:\kotoba-bench -Exe <path to kotoba-subs.exe>
+#   powershell -ExecutionPolicy Bypass -File bench\run_all.ps1 -Root D:\kotoba-bench -Exe <path to evul-subs.exe>
 # Expects <Root>\venv (see bench\README.md) and <Root>\data from prepare.py.
 param(
     [Parameter(Mandatory)] [string]$Root,

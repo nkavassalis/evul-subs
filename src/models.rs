@@ -13,10 +13,33 @@ const WHISPER_FILES: &[&str] = &[
     "model.safetensors",
 ];
 
+/// The app's folder for one kind of file (`pick` chooses config, data, ...). The app was
+/// called Kotoba Subs at first; that folder is moved to the new name the first time it's
+/// needed, so settings and downloaded models carry over. If moving fails, it stays in use.
+pub fn app_dir(pick: fn(&directories::ProjectDirs) -> &std::path::Path) -> Option<PathBuf> {
+    let new = directories::ProjectDirs::from("", "", "evul-subs")?;
+    let new = pick(&new).to_path_buf();
+    if !new.exists()
+        && let Some(old) = directories::ProjectDirs::from("", "", "kotoba-subs")
+        && pick(&old).exists()
+    {
+        let old = pick(&old).to_path_buf();
+        let moved = new.parent().is_some_and(|p| std::fs::create_dir_all(p).is_ok())
+            && std::fs::rename(&old, &new).is_ok();
+        if !moved {
+            return Some(old);
+        }
+        // On Windows the old folder was <AppData>\kotoba-subs\{config,data}; drop the
+        // now-empty parent. remove_dir only ever removes an empty directory.
+        if let Some(parent) = old.parent().filter(|p| p.ends_with("kotoba-subs")) {
+            let _ = std::fs::remove_dir(parent);
+        }
+    }
+    Some(new)
+}
+
 pub fn data_dir() -> PathBuf {
-    directories::ProjectDirs::from("", "", "kotoba-subs")
-        .map(|d| d.data_local_dir().to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("."))
+    app_dir(|d| d.data_local_dir()).unwrap_or_else(|| PathBuf::from("."))
 }
 
 pub fn ensure_whisper(progress: &mut dyn FnMut(&str, u64, Option<u64>)) -> Result<PathBuf> {

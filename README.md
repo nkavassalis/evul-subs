@@ -1,8 +1,8 @@
-# Kotoba Subs
+# Evul Subs
 
 **Drag a Japanese video in, get English subtitles out.**
 
-Kotoba Subs is a small Windows app (Rust, CUDA) that transcribes Japanese speech on your GPU
+Evul Subs is a small Windows app (Rust, CUDA) that transcribes Japanese speech on your GPU
 with [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (or
 [Kotoba-Whisper v2.2](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.2)) and
 translates it with a local LLM of your choice. It writes `movie.en.srt`, plus the
@@ -58,15 +58,15 @@ movie.mkv ─ffmpeg─▶ 16 kHz audio ─Cohere Transcribe (CUDA)─▶ timed J
   take about 4 GB (bf16), and Kotoba-Whisper's take 3 GB (f32). CPU-only builds also work,
   on any OS, but they're much slower.
 - [ffmpeg](https://ffmpeg.org) on PATH (`winget install Gyan.FFmpeg`), or `ffmpeg.exe`
-  next to `kotoba-subs.exe`.
+  next to `evul-subs.exe`.
 - An OpenAI-compatible LLM server. A large instruction model with good Japanese gives the
   best results (Qwen3-class or similar).
 - Disk space for the model you use: 4 GB for Cohere Transcribe, 3 GB for Kotoba-Whisper.
-  It downloads from Hugging Face on first use to `%LOCALAPPDATA%\kotoba-subs`.
+  It downloads from Hugging Face on first use to `%LOCALAPPDATA%\evul-subs`.
 
 ## Usage
 
-1. Start `kotoba-subs.exe`.
+1. Start `evul-subs.exe`.
 2. Open **Translation settings**, enter your server URL (e.g. `http://my-gpu-box:8000/v1`),
    and press **Refresh** to pick a model.
 3. Drop videos on the window. Progress and the translator's notes appear in the log.
@@ -85,9 +85,11 @@ Options:
 | Turn off model "thinking" | For reasoning models. Thinking can be a little better, but on a single DGX Spark it was about 8× slower. |
 | Lines per request / Parallel requests | Batch size, and how many batches go to the server at once. |
 
-Settings are saved to `%APPDATA%\kotoba-subs\config\settings.json`.
+Settings are saved to `%APPDATA%\evul-subs\config\settings.json`. (The app used to be
+called Kotoba Subs. Its old settings and model folders are moved over automatically on first
+run.)
 
-Command line: `kotoba-subs.exe --cli movie.mkv [more files...]` runs the same pipeline
+Command line: `evul-subs.exe --cli movie.mkv [more files...]` runs the same pipeline
 without a window, using the saved settings.
 
 ## Building
@@ -95,7 +97,7 @@ without a window, using the saved settings.
 ```powershell
 # Windows + CUDA: needs Rust, the CUDA toolkit and Visual Studio Build Tools (C++).
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
-# → target\release\kotoba-subs.exe (or the -TargetDir you pass)
+# → target\release\evul-subs.exe (or the -TargetDir you pass)
 ```
 
 ```sh

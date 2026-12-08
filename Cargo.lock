@@ -1490,6 +1490,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "evul-subs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "candle-core",
+ "candle-nn",
+ "candle-transformers",
+ "directories",
+ "eframe",
+ "flate2",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tokenizers",
+ "unicode-normalization",
+ "ureq",
+]
+
+[[package]]
 name = "fancy-regex"
 version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2396,25 +2415,6 @@ name = "khronos_api"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
-
-[[package]]
-name = "kotoba-subs"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "candle-core",
- "candle-nn",
- "candle-transformers",
- "directories",
- "eframe",
- "flate2",
- "rfd",
- "serde",
- "serde_json",
- "tokenizers",
- "unicode-normalization",
- "ureq",
-]
 
 [[package]]
 name = "kurbo"
